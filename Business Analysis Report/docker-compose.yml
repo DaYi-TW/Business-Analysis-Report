@@ -1,0 +1,23 @@
+version: '3.8'
+
+services:
+  business-analysis-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: business-analysis-report
+    ports:
+      - "8009:8009"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - JAVA_OPTS=-Xmx512m -Xms256m
+    volumes:
+      # 掛載截圖目錄到本機，方便查看結果
+      - ./screenshots:/app/screenshots
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8009/api/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    restart: unless-stopped
