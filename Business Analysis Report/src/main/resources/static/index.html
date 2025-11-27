@@ -261,6 +261,77 @@
         .preset-btn:hover {
             background: #f0f0f0;
         }
+
+        .batch-capture {
+            background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);
+            padding: 20px;
+            border-radius: 12px;
+            margin-bottom: 20px;
+            color: white;
+        }
+
+        .batch-capture h4 {
+            margin-bottom: 15px;
+            font-size: 18px;
+        }
+
+        .batch-btn {
+            padding: 12px 24px;
+            background: white;
+            color: #f5576c;
+            border: none;
+            border-radius: 8px;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .batch-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 5px 15px rgba(0, 0, 0, 0.2);
+        }
+
+        .batch-btn:disabled {
+            background: #ccc;
+            color: #666;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .progress-bar {
+            display: none;
+            margin-top: 15px;
+        }
+
+        .progress-bar.active {
+            display: block;
+        }
+
+        .progress-text {
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+
+        .progress-track {
+            background: rgba(255, 255, 255, 0.3);
+            border-radius: 10px;
+            height: 20px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            background: white;
+            height: 100%;
+            border-radius: 10px;
+            transition: width 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            color: #f5576c;
+            font-weight: 600;
+        }
     </style>
 </head>
 
@@ -274,6 +345,22 @@
             <button class="preset-btn" onclick="loadPreset1()">DailyView 範例</button>
             <button class="preset-btn" onclick="loadPreset2()">Google 首頁</button>
             <button class="preset-btn" onclick="clearForm()">清空表單</button>
+        </div>
+
+        <div class="batch-capture">
+            <h4>🚀 一鍵批次抓取 DailyView</h4>
+            <p style="font-size: 14px; margin-bottom: 15px; opacity: 0.9;">
+                自動抓取 ItemList (2張)、ItemCard (1張)、ChartBlock (4張)，使用智能模糊比對
+            </p>
+            <button class="batch-btn" id="batchBtn" onclick="batchCapture()">
+                ⚡ 開始批次抓取
+            </button>
+            <div class="progress-bar" id="progressBar">
+                <div class="progress-text" id="progressText">準備中...</div>
+                <div class="progress-track">
+                    <div class="progress-fill" id="progressFill" style="width: 0%">0%</div>
+                </div>
+            </div>
         </div>
 
         <form id="screenshotForm">
@@ -315,6 +402,157 @@
 
     <script>
         const API_BASE = 'http://localhost:8009';
+
+        // 批次抓取配置 - 使用模糊比對和不同網址
+        const BATCH_TASKS = [
+            { 
+                name: 'ItemList', 
+                url: 'https://dailyview.tw/top100/topic/68',
+                expectedCount: 2, 
+                selector: '.container main [class*="ItemList_wrap"]' 
+            },
+            { 
+                name: 'ItemCard', 
+                url: 'https://dailyview.tw/top100/item/10915?theme=68&range=30',
+                expectedCount: 1, 
+                selector: '[class*="ItemCard_wrap"]' 
+            },
+            { 
+                name: 'ChartBlock', 
+                url: 'https://dailyview.tw/top100/item/10915?theme=68&range=30',
+                expectedCount: 4, 
+                selector: '[class*="ChartBlock_paper"]' 
+            }
+        ];
+
+        async function batchCapture() {
+            const batchBtn = document.getElementById('batchBtn');
+            const progressBar = document.getElementById('progressBar');
+            const progressText = document.getElementById('progressText');
+            const progressFill = document.getElementById('progressFill');
+            const results = document.getElementById('results');
+            const resultInfo = document.getElementById('resultInfo');
+            const screenshots = document.getElementById('screenshots');
+            const error = document.getElementById('error');
+
+            // 清除之前的結果
+            results.classList.remove('active');
+            error.style.display = 'none';
+            screenshots.innerHTML = '';
+
+            // 顯示進度條
+            batchBtn.disabled = true;
+            progressBar.classList.add('active');
+
+            let allResults = [];
+            let totalTasks = BATCH_TASKS.length;
+            let completedTasks = 0;
+
+            try {
+                for (let task of BATCH_TASKS) {
+                    progressText.textContent = `正在抓取 ${task.name} (預計 ${task.expectedCount} 張)...`;
+                    
+                    try {
+                        const apiUrl = `${API_BASE}/api/screenshot?url=${encodeURIComponent(task.url)}&selector=${encodeURIComponent(task.selector)}`;
+                        const response = await fetch(apiUrl);
+                        const data = await response.json();
+
+                        if (data.status === 'success') {
+                            const filePaths = data.filePaths || [data.filePath];
+                            allResults.push({
+                                taskName: task.name,
+                                url: task.url,
+                                expectedCount: task.expectedCount,
+                                actualCount: filePaths.length,
+                                filePaths: filePaths,
+                                selector: task.selector
+                            });
+                        }
+                    } catch (err) {
+                        console.error(`Failed to capture ${task.name}:`, err);
+                        allResults.push({
+                            taskName: task.name,
+                            url: task.url,
+                            expectedCount: task.expectedCount,
+                            actualCount: 0,
+                            filePaths: [],
+                            error: err.message
+                        });
+                    }
+
+                    completedTasks++;
+                    const progress = Math.round((completedTasks / totalTasks) * 100);
+                    progressFill.style.width = progress + '%';
+                    progressFill.textContent = progress + '%';
+                }
+
+                // 顯示所有結果
+                displayBatchResults(allResults);
+                progressText.textContent = '✅ 批次抓取完成！';
+            } catch (err) {
+                showError('批次抓取錯誤：' + err.message);
+            } finally {
+                batchBtn.disabled = false;
+                setTimeout(() => {
+                    progressBar.classList.remove('active');
+                }, 2000);
+            }
+        }
+
+        function displayBatchResults(allResults) {
+            const resultInfo = document.getElementById('resultInfo');
+            const screenshots = document.getElementById('screenshots');
+            const results = document.getElementById('results');
+
+            let totalImages = allResults.reduce((sum, r) => sum + r.actualCount, 0);
+            let successCount = allResults.filter(r => r.actualCount > 0).length;
+
+            // 顯示摘要資訊
+            resultInfo.innerHTML = `
+                <h3>🎉 批次抓取完成！</h3>
+                <div class="info-item">
+                    <span class="info-label">任務數:</span>
+                    <span class="info-value">${allResults.length} 個 (成功 ${successCount} 個)</span>
+                </div>
+                <div class="info-item">
+                    <span class="info-label">總圖片:</span>
+                    <span class="info-value">${totalImages} 張</span>
+                </div>
+                <div style="margin-top: 15px; padding: 10px; background: white; border-radius: 5px;">
+                    ${allResults.map(r => `
+                        <div style="margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid #eee;">
+                            <div style="display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 13px;">
+                                <span><strong>${r.taskName}:</strong></span>
+                                <span>${r.actualCount} 張 ${r.actualCount === r.expectedCount ? '✅' : '⚠️ (預期 ' + r.expectedCount + ' 張)'}</span>
+                            </div>
+                            <div style="font-size: 11px; color: #999;">
+                                ${r.url}
+                            </div>
+                        </div>
+                    `).join('')}
+                </div>
+            `;
+
+            // 顯示所有截圖，按任務分組
+            screenshots.innerHTML = '';
+            allResults.forEach(result => {
+                if (result.filePaths && result.filePaths.length > 0) {
+                    result.filePaths.forEach((filePath, index) => {
+                        const card = document.createElement('div');
+                        card.className = 'screenshot-card';
+                        card.innerHTML = `
+                            <img src="${API_BASE}/${filePath}" alt="${result.taskName} ${index + 1}">
+                            <p><strong>${result.taskName} - 圖片 ${index + 1}/${result.filePaths.length}</strong></p>
+                            <p style="font-size: 11px; color: #999;">${filePath}</p>
+                            <a href="${API_BASE}/${filePath}" download class="download-btn">💾 下載圖片</a>
+                        `;
+                        screenshots.appendChild(card);
+                    });
+                }
+            });
+
+            results.classList.add('active');
+        }
 
         function loadPreset1() {
             document.getElementById('url').value = 'https://dailyview.tw/top100/topic/68';

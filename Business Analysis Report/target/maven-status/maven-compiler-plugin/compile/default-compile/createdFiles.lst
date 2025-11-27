@@ -1,4 +1,5 @@
-com\businessanalysis\controller\ScreenshotController.class
-com\businessanalysis\controller\HelloController.class
 com\businessanalysis\service\ScreenshotService.class
+com\businessanalysis\controller\ScreenshotController.class
+com\businessanalysis\config\WebConfig.class
+com\businessanalysis\controller\HelloController.class
 com\businessanalysis\BusinessAnalysisApplication.class
